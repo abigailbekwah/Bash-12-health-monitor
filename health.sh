@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DISK_LIMIT=80
-MEMORY_LIMIT=80
+DISK_LIMIT="${DISK_LIMIT:-85}"
+MEM_LIMIT="${MEM_LIMIT:-80}"
 LOAD_LIMIT=1.0
 LOG_FILE="$HOME/health.log"
 
@@ -68,14 +68,17 @@ run_health_check() {
     log_message "Disk   ${disk_usage}% $disk_status (limit ${DISK_LIMIT}%)"
 
     local memory_status
-    memory_status=$(check_status "$memory_usage" "$MEMORY_LIMIT")
+    memory_status=$(check_status "$memory_usage" "$MEM_LIMIT")
 
-    log_message "Memory   ${memory_usage}%   $memory_status (limit ${MEMORY_LIMIT}%)"
+    log_message "Memory   ${memory_usage}%   $memory_status (limit ${MEM_LIMIT}%)"
+
+    local load_limit
+    load_limit=$(awk -v cores="$cpu_cores" -v LIMIT="$LOAD_LIMIT" 'BEGIN {printf "%.2f", cores * 1.0}')
 
     local load_status
-    load_status=$(check_status "$system_load" "$LOAD_LIMIT")
+    load_status=$(check_status "$system_load" "$cpu_cores")
 
-    log_message "Load     $system_load on $cpu_cores cores   $load_status (limit $LOAD_LIMIT)"
+    log_message "Load     $system_load on $cpu_cores cores   $load_status (limit $load_limit)"
 
     log_message "----------------------------------------"
 }
