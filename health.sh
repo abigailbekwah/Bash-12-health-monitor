@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
 DISK_LIMIT=80
 MEMORY_LIMIT=80
