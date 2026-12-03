@@ -4,10 +4,19 @@ set -euo pipefail
 DISK_LIMIT="${DISK_LIMIT:-85}"
 MEM_LIMIT="${MEM_LIMIT:-80}"
 LOAD_LIMIT=1.0
-LOG_FILE="$HOME/health.log"
+LOG_FILE="$HOME/logs/health.log"
+
+mkdir -p "$HOME/logs"
 
 log_message() {
     echo "$1" | tee -a "$LOG_FILE"
+}
+
+log_check() {
+    local message="$1"
+    local level="$2"
+
+    printf '%s [%s] %s\n' "$(get_timestamp)" "$level" "$message" | tee -a "$LOG_FILE"
 }
 
 get_hostname() {
@@ -53,6 +62,8 @@ run_health_check() {
     local system_load
     local cpu_cores
 
+    local warning=0
+
     hostname=$(get_hostname)
     timestamp=$(get_timestamp)
     disk_usage=$(get_disk_usage)
@@ -64,22 +75,32 @@ run_health_check() {
 
     local disk_status
     disk_status=$(check_status "$disk_usage" "$DISK_LIMIT")
+    if [[ "$disk_status" == "WARN" ]]; then
+        warning=1
+    fi
 
-    log_message "Disk   ${disk_usage}% $disk_status (limit ${DISK_LIMIT}%)"
+    log_check "Disk   ${disk_usage}% $disk_status (limit ${DISK_LIMIT}%)" "$disk_status"
 
     local memory_status
     memory_status=$(check_status "$memory_usage" "$MEM_LIMIT")
+    if [[ "$memory_status" == "WARN" ]]; then
+        warning=1
+    fi
 
-    log_message "Memory   ${memory_usage}%   $memory_status (limit ${MEM_LIMIT}%)"
+    log_check "Memory   ${memory_usage}%   $memory_status (limit ${MEM_LIMIT}%)" "$memory_status"
 
     local load_limit
-    load_limit=$(awk -v cores="$cpu_cores" -v LIMIT="$LOAD_LIMIT" 'BEGIN {printf "%.2f", cores * 1.0}')
+    load_limit=$(awk -v cores="$cpu_cores" -v limit="$LOAD_LIMIT" 'BEGIN {printf "%.2f", cores * limit}')
 
     local load_status
-    load_status=$(check_status "$system_load" "$cpu_cores")
+    load_status=$(check_status "$system_load" "$load_limit")
+        if [[ "$load_status" == "WARN" ]]; then
+            warning=1
+        fi
 
-    log_message "Load     $system_load on $cpu_cores cores   $load_status (limit $load_limit)"
+    log_check "Load     $system_load on $cpu_cores cores   $load_status (limit $load_limit)" "$load_status"
 
     log_message "----------------------------------------"
+    return "$warning"
 }
 run_health_check
